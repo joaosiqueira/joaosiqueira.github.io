@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>A Represa</title><meta name="description" content="Jogo de escolhas em português: uma fanfic de Jogos Vorazes com Ning Yi e Cho Jaehee."><style>body{margin:0}[hidden]{display:none!important}</style></head><body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* layout: uma coluna de leitura; no topo, uma rachadura dourada que cresce com o laço */
+:root{--bg:#e9efe8;--panel:#f7faf6;--fg:#17261f;--muted:#53665c;--gold:#8a6410;--thorn:#9c2f4a;--line:#c3d1c6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1714;--panel:#15221d;--fg:#e4ede5;--muted:#93a89b;--gold:#e0b552;--thorn:#e8718d;--line:#2a3d34;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1714;--panel:#15221d;--fg:#e4ede5;--muted:#93a89b;--gold:#e0b552;--thorn:#e8718d;--line:#2a3d34;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:1.05rem/1.65 "Atkinson Hyperlegible",system-ui,sans-serif}
+main{max-width:36rem;margin:0 auto;padding-block:1.5rem 3rem;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:"Cormorant Garamond",Georgia,serif;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:2.6rem}h2{font-size:1.9rem;margin:.2rem 0 1rem}
+svg{width:100%;height:34px;display:block;margin:.5rem 0}
+path{fill:none;stroke-width:2;stroke-linejoin:bevel}
+#base{stroke:var(--line)}#ouro{stroke:var(--gold);transition:stroke-dashoffset .8s}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.stats b{color:var(--fg)}
+.meter{height:4px;background:var(--line)}.meter i{display:block;height:100%;background:var(--gold);transition:width .5s}
+#f{background:var(--thorn)}
+.fase{color:var(--thorn);margin:2rem 0 0;font-style:italic;font-family:"Cormorant Garamond",Georgia,serif;font-size:1.15rem}
+.opcoes{display:flex;flex-direction:column;gap:.6rem;margin-top:1.6rem}
+button{font:inherit;text-align:left;color:var(--fg);background:var(--panel);border:1px solid var(--line);padding:.8rem 1rem;cursor:pointer}
+button:hover{border-color:var(--gold)}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.eco{border-top:1px solid var(--line);padding-top:1rem;color:var(--muted)}
+.novo{background:none;border:0;color:var(--muted);text-decoration:underline;padding:0;margin-top:2.5rem;font-size:.85rem}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.risco{display:block;font-size:.78rem;color:var(--thorn)}
+.mochila{font-size:.85rem;color:var(--muted);margin-top:.6rem}
+.risco{display:block;font-size:.8rem;color:var(--muted)}
+.ficha{margin-top:2rem;border:1px solid var(--line);background:var(--panel);padding:1.1rem}
+.ficha p{margin:.3rem 0;font-size:.9rem;color:var(--muted)}
+.odds{font:600 2.1rem "Cormorant Garamond",Georgia,serif;color:var(--gold);font-variant-numeric:tabular-nums}
+.barra{display:flex;justify-content:space-between;font-size:.85rem;margin-top:.6rem;font-variant-numeric:tabular-nums}
+.lembra{border:1px dashed var(--gold);padding:.6rem .8rem;font-size:.92rem}
+.ficha h2{font-size:1.5rem;margin:0}
+</style>
+<main>
+<h1>A Represa</h1>
+<svg viewBox="0 0 600 34" preserveAspectRatio="none" aria-hidden="true"><path id="base"/><path id="ouro"/></svg>
+<div id="cena" aria-live="polite"></div>
+<div id="ficha"></div>
+<button class="novo" id="novo">Abandonar e escolher de novo</button>
+</main>
+<script>
+const ST={for:"Força",agi:"Agilidade",sob:"Sobrevivência",fur:"Furtividade",car:"Carisma"};
+const KN={agua:"purificar água",plantas:"plantas",cura:"sutura",eletrica:"usina e circuitos",clima:"sinais da arena",bichos:"bestas do Capitólio",nos:"nós e armadilhas"};
+let E=null;
+const $=id=>document.getElementById(id),lim=(v,m)=>Math.max(0,Math.min(m,v)),rnd=n=>Math.random()*n|0;
+const L=()=>E.q==="y"?"Jaehee":"Ning Yi";
+const Y=()=>E.q==="y";
+const k=x=>E.k[x];
+/* opção: O(texto, efeitos) ou T(texto, atributo, dificuldade, sucesso, falha) */
+const O=(t,ok,x)=>({t,ok,...x}), T=(t,s,d,ok,no,x)=>({t,s,d,ok,no,...x});
+const C=(f,t,p,o,x)=>({f,t,p,o,...x});
+
+/* ---------- prólogo ---------- */
+const colheita=C("A Colheita",()=>Y()?"Voluntário":"Turno da manhã",()=>Y()?[
+"Você treina para isto desde os sete anos. A mulher do Capitólio mal abre o papel do sorteio e a sua mão já está no ar, oferecendo o seu lugar.",
+"Sua mãe prendeu um broche de safira na sua lapela. O alfinete atravessou o tecido e arranha o seu peito quando você respira.",
+"“Sorri”, ela diz sem mover a boca. “Estão filmando o seu lado bom.”"]:[
+"Desligaram a usina para a cerimônia, para o microfone não chiar. Você nunca tinha ouvido o Cinco sem o zumbido das linhas.",
+"A mulher do Capitólio tira um papel do globo. “Cho Jaehee.”","Jaeyi, sua irmã de onze anos, não chora. Ela fura a fila com a marmita que você esqueceu em casa e a enfia contra a sua barriga."],()=>Y()?[
+O("Sorrir e jogar um beijo para a câmera",{pat:10,car:1,r:"No telão, você parece alguém que dorme à noite."}),
+O("Subir sem olhar para ninguém",{fur:1,pat:4,r:"O locutor chama você de “o gelo do Um”. Ninguém consegue ler o seu rosto."}),
+O("Tirar o broche e devolver para ela",{sob:1,con:3,r:"Ela não fecha a mão a tempo, e o broche cai no degrau. À noite, a televisão repete a cena quatro vezes."})]:[
+O("Pegar a marmita e dizer que ela fica com o seu quarto",{pat:8,con:4,r:"“Teu quarto tem goteira.” O queixo dela treme. Ela arruma a sua gola, puxa com força demais e volta para a fila sem olhar."}),
+O("Subir mastigando, como quem se atrasou pro almoço",{car:1,pat:8,r:"O Capitólio adora. Suas pernas só tremem atrás do púlpito."}),
+O("Parar no degrau e olhar as linhas de transmissão",{k:"eletrica",r:"Você conta os isoladores até parar de enjoar. Seu pai, eletricista, dizia que toda usina tem um comando que apaga tudo de uma vez."})]);
+
+const trem=C("O trem",()=>Y()?"O mentor":"A mentora",()=>Y()?[
+"Seu mentor se chama Lúcio e venceu há onze anos. Usa um anel em cada dedo, até nos dois que não dobram mais.",
+"Ele empurra uma taça na sua direção. “Você já sabe lutar. O que falta?”"]:[
+"Sua mentora, Ilda, é a única vitoriosa viva do Cinco. Tem três dedos na mão esquerda e bebe chá em copo de uísque.",
+"“Um conselho”, ela diz. “Só um, que eu não vou me apegar. Pergunta.”"],()=>Y()?[
+O("“Quando o bando dos carreiristas se vira contra um de nós?”",{fur:1,r:"“Na primeira noite em que faltar comida.” Ele gira um anel. “Durma com a mochila debaixo da cabeça.”"}),
+O("“O que os patrocinadores ainda não viram?”",{car:1,pat:6,r:"“Um carreirista com pena de alguém.” Ele faz uma careta. “Vende. Mas custa caro depois.”"}),
+O("“Como foi quando você voltou?”",{sob:1,con:3,r:"Lúcio para de girar o anel. “Ninguém perguntou isso até hoje.” Ele não responde. Enche a sua água, não a taça."})]:[
+O("“O que matou os outros que você treinou?”",{sob:1,r:"“Sede.” Ela vira o copo. “Todo mundo quer aprender a usar lança. Aí morre de dor de barriga, ao lado de uma poça.”"}),
+O("“Como a senhora saiu viva?”",{fur:1,r:"“Fiquei onze horas quieta dentro de um tronco.” Ela levanta a mão. “As formigas começaram pelos dedos.”"}),
+O("“Como é que se ganha patrocinador com essa cara?”",{car:1,pat:6,r:"“Sua cara serve.” Ela aperta o seu queixo. “Fala como se estivesse na fila do pão. Eles nunca viram uma.”"})]);
+
+const desfile=C("Capitólio","Desfile",()=>Y()?[
+"Os estilistas colaram trezentas pedras preciosas no seu pescoço. A cola repuxa a pele quando você engole.",
+"A carruagem do Cinco para ao lado da sua. O garoto dela veste um macacão coberto de lâmpadas, várias queimadas, e come amendoim."]:[
+"Costuraram sessenta lampadinhas no seu macacão. Vinte queimaram antes de a carruagem sair.",
+"Na carruagem ao lado, o garoto do Um não vira a cabeça para ninguém. Você acha que é pose, até ver as pedras coladas puxando a pele do pescoço dele."],()=>Y()?[
+T("Acenar e reger a arquibancada","car",5,{pat:15,r:"Eles fazem o que seu braço manda. É quase assustador."},{pat:3,r:"Uma pedra cai no seu olho e você passa o resto do desfile piscando."}),
+O("Perguntar ao do Cinco quantas lâmpadas queimaram",{con:8,r:"“Vinte.” Ele mastiga. “Por quê? Tava contando?” Você estava."}),
+O("Ficar imóvel como uma vitrine",{pat:6,fur:1,r:"Os estilistas choram. Você aprende a respirar sem mexer o peito."})]:[
+T("Fazer as lâmpadas piscarem na bateria do cinto","sob",5,{pat:16,r:"A avenida inteira olha. O do Um também, de canto."},{hp:-5,pat:4,r:"Cheiro de cabelo queimado. O público ri, o que também serve."}),
+O("Avisar o do Um que a cola está soltando",{con:8,r:"“Eu sei”, ele diz, seco. Dez metros depois: “Onde?”"}),
+T("Jogar amendoim para a arquibancada","car",4,{pat:12,r:"Uma mulher de cílios azuis guarda o amendoim no decote."},{pat:-2,r:"Acerta o olho de um ministro."})]);
+
+/* ---------- treino ---------- */
+const EST=[
+["Armas brancas",{for:2},"Trezentos golpes num boneco. O ombro trava, depois obedece."],
+["Percurso de cordas",{agi:2},"Você cai seis vezes na rede. Na sétima, não."],
+["Camuflagem",{fur:2},"Lama, cinza, óleo. Um instrutor pisa na sua mão sem te ver."],
+["Água e abrigo",{sob:1,k:"agua"},"Carvão, areia, pano. O gosto é de ferro, mas fica no estômago."],
+["Plantas e fungos",{sob:1,k:"plantas"},"A instrutora estapeia sua mão a cada erro. No fim do dia ela está vermelha e você sabe o que engolir."],
+["Enfermaria",{sob:1,k:"cura"},"Você sutura um porco de borracha. Torto, depois menos torto."],
+["Painel elétrico",{fur:1,k:"eletrica"},"Um instrutor entediado desenha uma sala de comportas. Três alavancas, e uma delas apaga o distrito inteiro."],
+["Meteorologia e bestas",{sob:1,k:"clima",k2:"bichos"},"Uma velha toca gravações: o silêncio antes do gás, o chiado antes do raio, o latido que foi feito em laboratório."],
+["Nós e armadilhas",{fur:1,agi:1,k:"nos"},"Seus dedos sangram no arame. O laço fecha sozinho."]];
+const treino=n=>C("Capitólio, treino, dia "+n+" de 3",["A primeira estação","O ginásio enche","Último dia"][n-1],()=>[
+[(Y()?"Vesta, do Dois, já reservou um lugar para você na roda dos carreiristas. Do outro lado do ginásio, o do Cinco desmonta uma lanterna.":"Os carreiristas tomaram as armas. O enfeitado do Um está no meio deles e erra um arremesso quando você passa."),
+"Um suporte cheio de lanças tomba com estrondo. O ginásio inteiro para. Por um momento, os tributos se encaram, cada um medindo o que o outro já aprendeu.",
+"Os instrutores começam a guardar o material. É a sua última tarde de treino."][n-1],"Onde você passa o dia?"],
+()=>EST.map(e=>{const {k:kk,k2,...st}=e[1];return O(e[0],{...st,k:kk,k2,r:e[2]},{tag:[...Object.keys(st).map(x=>ST[x]+" +"+st[x]),kk&&"aprende "+KN[kk],k2&&KN[k2]].filter(Boolean).join(" · ")})}));
+
+const int1=C("Refeitório","A maçã",()=>Y()?[
+"O garoto do Cinco senta na sua frente sem pedir licença. Ele rola uma maçã pela mesa até ela bater no seu pulso.",
+"“Tu não comeu nada hoje.” Ele coça a orelha. “Não que eu tava olhando.”"]:[
+"Os carreiristas já saíram do refeitório. O do Um ficou sozinho, empurrando a comida de um lado para outro do prato. Você tem uma maçã sobrando."],()=>Y()?[
+O("Comer a maçã olhando nos olhos dele",{con:10,hp:0,r:"Ele sustenta até a metade. Depois acha a mesa muito interessante."}),
+O("Rolar de volta",{con:2,fur:1,r:"Ele pega sem olhar. “Orgulho enche barriga, é?”"}),
+O("“Está me estudando para me matar?”",{con:6,car:1,r:"“Se fosse, eu te deixava com fome.” Ele levanta e larga a maçã."})]:[
+O("Rolar a maçã até o pulso dele",{con:8,r:"Ele olha a fruta como se viesse com fio. Depois guarda no bolso. Guarda."}),
+O("“Come. Você tá com cara de doente.”",{con:-4,sob:1,r:"A cadeira arrasta. “Não me descreva.” Ele sai. Você come as duas."}),
+O("Cortar em quatro e deixar no meio da mesa, sem falar",{con:12,r:"Três pedaços somem enquanto você olha para o outro lado."})]);
+
+const int2=C("Alojamento","Elevador",()=>Y()?[
+"O elevador para entre o quarto e o quinto andar. Jaehee aperta todos os botões de uma vez.",
+"“Calma”, ele diz. Você está calmo. Quem está suando é ele."]:[
+"O elevador para entre dois andares e só a luz de emergência fica acesa. Ning Yi se encosta no canto, fecha os olhos e começa a contar baixo para se acalmar. Já está no quarenta."],()=>Y()?[
+O("Falar de qualquer coisa: safiras, corte, lapidação",{con:10,car:1,r:"Ele pergunta se pedra racha com calor. Ouve a resposta inteira, de olho fechado."}),
+O("Abrir o painel com o alfinete do broche",{con:4,k:"eletrica",r:"Ele dita, você mexe. “O azul não. O azul nunca.” O elevador anda."}),
+O("“Você tem medo disto e vai entrar numa arena?”",{con:-6,r:"“Vou.” Ele não diz mais nada até a porta abrir."})]:[
+O("Segurar a mão dele",{con:-3,r:"Ele puxa como se você tivesse dentes. O resto é silêncio e ventilador."}),
+O("Contar junto com ele",{con:12,r:"No setenta e dois ele pula um número de propósito, para ver se você está prestando atenção. Você pula junto."}),
+O("Forçar o painel e religar",{con:5,sob:1,r:"Faísca, tranco, andar cinco. Ele sai sem agradecer e segura a porta para você."})]);
+
+const int3=C("Capitólio, véspera","Telhado",()=>Y()?[
+"Duas da manhã. Você sobe ao telhado para ficar sozinho e encontra Jaehee sentado no parapeito, descalço.",
+"“Escuta”, ele diz. “Esse zumbido é o campo de força. Ali no canto ele falha.” Jaehee chega para o lado, sem convidar.",
+"“Se lá dentro a gente se cruzar...” A frase para aí."]:[
+"Você está no telhado quando a porta bate. É Ning Yi, com o pijama abotoado até o pescoço apesar do calor.",
+"“Este lugar estava ocupado”, ele diz. Por você. Senta mesmo assim, a um palmo.","“Se lá dentro a gente se cruzar—”"],()=>[
+O("“Eu não te mato primeiro.”",{con:8,r:"“Primeiro.” Um canto da boca sobe e desce. Ficam até o céu clarear."}),
+O("“Não promete nada. Nenhum dos dois cumpre.”",{con:5,sob:1,r:"O silêncio dura. Depois o joelho dele encosta no seu e fica."}),
+O("“Três assobios: duas notas curtas, uma longa. Quer dizer sou eu.”",{con:6,flag:"assobio",r:"Ele erra a longa. Repete até acertar, baixinho, a boca quase no seu ouvido."}),
+O("Descer e dormir. Amanhã precisa do corpo",{agi:1,for:1,r:"Você apaga de bruços e acorda inteiro."})]);
+
+/* ---------- arena ---------- */
+const corn=C("A arena","Cornucópia",()=>["Concreto, mato e, fechando o vale, a parede cinza de uma represa. A água ronca tão baixo que você sente nas solas.",
+"Sessenta segundos. No centro, lâminas e caixas. Na borda, mochilas pequenas. "+L()+" olha a pilha, depois, rápido, você."],()=>[
+T(Y()?"Liderar o bando até o centro":"Atravessar até o centro","for",Y()?5:7,{food:4,flag:Y()?"bando":"arsenal",pat:12,faca:1,r:"Quatro minutos. Você tem lâmina, comida e um zumbido nos ouvidos. O corpo dele não está no chão. Você confere duas vezes."},{hp:-35,faca:1,food:1,flag:Y()?"bando":null,r:"Um machado raspa suas costelas antes que você veja o dono."}),
+T("Pegar uma mochila da borda e correr","agi",5,{food:2,faca:1,r:"Alguém grita atrás de você. O grito fica para trás."},{hp:-22,food:1,r:"Uma lança abre sua coxa. Você sai arrastando a perna e a alça arrebentada."}),
+T("Rastejar pela vala e levar o que os mortos largarem","fur",6,{food:3,faca:1,r:"Vinte minutos de barriga na lama. Ninguém olha para baixo."},{hp:-18,r:"Uma bota pisa no seu tornozelo. O dono não volta para terminar."}),
+O("Sumir no mato sem nada",{fur:1,r:"Mãos vazias, pulmão ardendo. Os canhões contam os que ficaram."})],{vivos:15});
+
+const agua=C("Primeiro dia","Sede",()=>["Ao meio-dia sua língua gruda no céu da boca. Três lugares têm água: um cano enferrujado com limo verde na borda, o reservatório liso e claro, e uma poça sob a mata, com insetos andando na superfície."],
+()=>[["cano","Beber do cano com limo"],["lago","Beber do reservatório"],["poca","Beber da poça dos insetos"]].map(([id,t])=>O(t,id===E.seg.agua?{food:1,r:"Fria. Você espera a cólica. Ela não vem."}:{hp:-22,r:"À noite a barriga torce. Você morde a manga para não fazer barulho."})),
+{dica:()=>k("agua")?"Do treino: "+{cano:"limo vivo quer dizer que a água do cano não mata quem vive nela.",lago:"água aberta e em movimento, sem cheiro, é a menos ruim.",poca:"onde inseto anda, não jogaram veneno."}[E.seg.agua]:null,vivos:13});
+
+const bagas=C("Segundo dia","Fome",()=>["Três arbustos na margem. Bagas roxas, grossas. Bagas brancas, com pó. Bagas vermelhas, bicadas por pássaro."],
+()=>[["roxa","Comer as roxas"],["branca","Comer as brancas"],["vermelha","Comer as vermelhas"]].map(([id,t])=>O(t,id===E.seg.baga?{food:2,r:"Azedas. Você enche os bolsos."}:{hp:-28,r:"A garganta fecha pela metade. Você vomita até sair só barulho."})).concat(O("Não arriscar",{r:"Você aperta o cinto um furo."})),
+{dica:()=>k("plantas")?"Do treino: a instrutora só engoliu as "+E.seg.baga+"s.":null});
+
+const bando=C("Segunda noite","A roda",()=>["O bando dorme de barriga cheia. Vesta limpa as unhas com a ponta da sua faca.","“O do Cinco anda mexendo nos cabos lá embaixo. Amanhã ele é seu.” Ela sorri. “Presente.”"],()=>[
+O("“Pode deixar.” E passar mais uma noite com o bando",{food:2,pat:5,flag:"devendo",r:"Você come o que eles comem. De manhã Vesta te segue a cinquenta passos."}),
+T("Desertar com os mantimentos","fur",6,{food:3,flag:"desertor",flagoff:"bando",r:"Você sai pela vala de drenagem com a mochila de Otho."},{hp:-30,food:1,flag:"desertor",flagoff:"bando",r:"Otho não estava dormindo."}),
+T("Convencer o bando de que o Cinco já morreu","car",7,{food:2,pat:8,flag:"mentira",r:"“Vi ele cair na turbina.” Vesta acredita, ou guarda para depois."},{hp:-20,flagoff:"bando",flag:"desertor",r:"O retrato dele não apareceu no céu. Vesta sabe contar."})],{se:()=>k_("bando")});
+
+const sozinho=C("Segunda noite","Frio",()=>["A temperatura despenca. Seus dedos não fecham. Lá embaixo, o bando acendeu uma fogueira grande demais."],()=>[
+O("Acender um fogo pequeno",{hp:-18,r:"A fumaça sobe reta. Uma flecha chega antes do calor."}),
+T("Enterrar-se em folhas e não se mexer","sob",4,{r:"Você treme dentro do monte até o sol."},{hp:-20,r:"Acorda sem sentir os pés."}),
+T("Aproximar-se da fogueira deles e roubar","fur",7,{food:3,r:"Você volta com um cobertor e meio coelho."},{hp:-32,r:"Vesta dorme pouco."}),
+O("Andar até amanhecer",{agi:-1,r:"As pernas viram madeira, mas estão vivas."})],{se:()=>!k_("bando")});
+
+const enc=C("Terceiro dia","A casa de força",()=>Y()?[
+"A sala de máquinas pinga. Jaehee está agachado de costas, descascando um fio com os dentes, a nuca à mostra. Seu corpo sabe o que fazer com um alvo assim.",
+"“Se vai me atacar”, ele diz sem virar, “sai da água primeiro. Liguei um fio nela.”"]:[
+"Você armou uma armadilha: um fio desencapado perto de uma poça, e você agachado de costas, como isca. Ouve um passo leve, de quem treinou, e o passo para.",
+"No vidro de um medidor você vê o reflexo: Ning Yi, com o lábio rachado e a faca erguida. A mão dele não desce."],()=>[
+O("Atacar agora",{end:["li","Você ataca. O canhão soa antes de o corpo terminar de cair, e a mão que fez isso é a sua."],culpa:1},{tag:"Sem volta"}),
+O("Abrir as mãos, longe de tudo",{con:8,r:"Ele olha suas mãos por tempo demais. “Trégua até a gente ficar com fome.”"}),
+O(Y()?"Jogar a metade da sua comida aos pés dele":"Empurrar sua comida para ele",{con:14,food:-1,r:"Um morde primeiro, o outro come o pedaço mordido."}),
+...(E.flag.assobio?[O("Assobiar duas curtas e uma longa",{con:18,r:"A resposta vem quebrada. A longa sai errada de novo."})]:[]),
+T("Recuar para a sombra e seguir ele","fur",6,{con:2,food:1,k:"eletrica",r:"Você o vê testar três alavancas e anotar na parede com carvão. À noite, ele deixa comida no seu rastro. Sabia."},{con:-8,hp:-10,r:"Você chuta um cano. Ele joga uma chave inglesa antes de ver quem é."})],{vivos:10});
+
+const lagar=C("Terceira noite","Turno de guarda",()=>Y()?[
+"Dividem a noite em dois. Jaehee fica com o primeiro turno e não acorda você para o segundo.","Você abre os olhos com o casaco dele em cima."]:[
+"Ning Yi insiste no primeiro turno. Às quatro você acorda e ele ainda está sentado, a faca no colo, os olhos ardendo."],()=>Y()?[
+O("“Não preciso que me poupe.”",{con:-2,sob:1,r:"“Tá bom, chefe.” Na noite seguinte ele acorda você com o pé, no meio de um sonho."}),
+O("Deixar o casaco onde está",{con:8,hp:6,r:"Cheira a solda e suor. Você finge dormir mais uma hora."}),
+O("Obrigar ele a deitar no seu colo",{con:10,r:"Ele reclama da sua perna, ajeita, reclama. Dorme de boca aberta."})]:[
+O("Tirar a faca do colo dele",{hp:-12,con:2,r:"Ele acorda cortando. O risco no seu antebraço arde a semana toda. Ele pede desculpa para a parede."}),
+O("Sentar do lado e não mandar dormir",{con:12,r:"Quarenta minutos depois a cabeça dele cai no seu ombro por conta própria."}),
+O("“Vai dormir. Eu cuido de você.”",{con:-5,r:"“Eu não sou coisa que se cuida.” Vira de costas. Não dorme."})]);
+
+const caes=C("Quarto dia","Latidos",()=>["Os latidos vêm de três lados, e alguns soam como palavras. Há um barril de óleo, a vala do sangradouro cheia d'água e uma escada de manutenção enferrujada."],()=>[
+O("Pôr fogo no óleo",E.seg.cao==="fogo"?{r:"Os bichos param na linha do calor e ganem com voz de gente."}:{hp:-24,con:4,r:"Atravessam as chamas sem piscar. Um leva um pedaço da sua panturrilha."}),
+O("Entrar na vala até o pescoço",E.seg.cao==="agua"?{r:"Eles andam na borda, farejam o nada e vão embora."}:{hp:-24,con:4,r:"Nadam. Um fecha os dentes no seu ombro."}),
+T("Subir a escada","agi",7,{con:3,r:"O último degrau cai com um cachorro pendurado."},{hp:-30,con:5,r:L()+" puxa você pelo cinto com meio bicho ainda agarrado."})],
+{dica:()=>k("bichos")?"Do treino: essa ninhada foi criada sem nunca ver "+(E.seg.cao==="fogo"?"fogo. Têm pânico.":"água funda. Não nadam."):null,vivos:8});
+
+const ferida=C("Quarta noite","Mordida",()=>Y()?[
+"Um dos cães pegou a panturrilha dele. A pele em volta amarelou.","“Vai embora.” Os dentes batem. “Você é o que tem treino. Vai lá ganhar.”"]:[
+"Um dos cães rasgou a coxa de Ning Yi. O sangue já encharcou a calça.","“Não.” Ele segura a calça com as duas mãos. “Não tira. Ninguém tira.”"],()=>[
+...(k("cura")?[O(Y()?"Costurar, narrando cada ponto":"Cortar só em volta do buraco e costurar, narrando cada ponto",{con:14,flag:"tratado",r:"No décimo ponto ele solta o que segurava e agarra a sua manga."})]:[]),
+T("Improvisar um curativo","sob",6,{con:8,flag:"tratado",r:"Pano fervido, aperto certo. De manhã o amarelo parou de subir."},{con:4,r:"Você aperta demais, depois de menos. A febre fica."}),
+O("Ficar e conversar até clarear",{con:14,hp:-8,r:Y()?"Você conta do broche e do corpo que ninguém no Um viu sem camisa. Ele ouve ou dorme. Os dedos dele seguram o seu passador de cinto.":"Você fala de arroz queimado. Na terceira panela ele diz: “Pode olhar. Só aqui.”"}),
+O("Gastar patrocínio num paraquedas",{pat:-30,flag:"tratado",con:6,r:"Pomada prateada. Lá fora, alguém pagou por isso e vai querer ver o que comprou."},{need:()=>E.pat>=30}),
+O("Levar os mantimentos e partir",{con:-30,food:2,flag:"deixou",r:"No alto da escada você para. Ele não chama. Você volta antes do meio-dia, e a cara que ele faz não é de alívio."})]);
+
+const tempo=C("Quinto dia","Silêncio",()=>["Os pássaros calam de uma vez. O ar fica com gosto de moeda. Vocês têm um minuto, talvez."],()=>[
+O("Subir para a passarela da barragem",E.seg.tempo==="gas"?{r:"O gás enche o vale embaixo de vocês, amarelo, e para a um metro dos seus pés.",con:4}:{hp:-35,r:"O primeiro raio corre pelo corrimão e pelo seu braço."}),
+O("Descer para o túnel de drenagem",E.seg.tempo==="raio"?{r:"Lá em cima o metal estala por uma hora. Aqui, só goteira.",con:4}:{hp:-35,r:"O gás desce atrás de vocês. Os dois saem com os olhos em carne viva."}),
+T("Correr para longe da represa","agi",7,{r:"Vocês passam a borda do que quer que seja aquilo."},{hp:-28,r:"Não há longe que baste."})],
+{dica:()=>k("clima")?"Do treino: pássaro calado e gosto de metal. A velha do ginásio chamava isso de "+(E.seg.tempo==="gas"?"gás pesado. Ele se deita no chão.":"tempestade armada. Ela procura o ponto mais alto."):null,vivos:6});
+
+const beijo=C("Quinta noite","Gerador",()=>[
+"Um gerador velho tosse no porão e acende uma lâmpada só. "+L()+" está perto o bastante para você contar as crostas no lábio dele.",
+"“Se as câmeras estão ligadas”, ele começa, e não termina."],()=>[
+O("Beijar",E.con>=45?{pat:18,con:12,r:"Gosto de ferro e baga. Ele segura sua gola e não sabe se puxa. Puxa."}:{con:-10,pat:8,r:"Ele vira o rosto. “Pra eles?” Vai dormir do outro lado da lâmpada."}),
+O("“Não é pra eles.” E apagar a lâmpada",{con:14,r:"No escuro, a testa dele bate no seu nariz. Os dois xingam baixo. Ninguém se afasta."}),
+O("Fazer a cena para os patrocinadores",{pat:28,con:-8,r:"Ele cumpre o papel. Depois limpa a boca devagar e fica olhando a mão."})]);
+
+const escada=C("Sexto dia","Cento e doze degraus",()=>["A sala de controle fica lá em cima. A porta está emperrada e há botas embaixo: Otho, do Dois."],()=>[
+...(k("nos")?[O("Armar um laço nos degraus",{flag:"sala",con:3,r:"Um tropeço, um canhão, Vesta berrando o nome dele. Vocês sobem em paz."})]:[]),
+...(k("eletrica")?[O("Eletrificar o corrimão",{flag:"sala",r:"Cheiro de borracha. Um canhão. "+L()+" vira o rosto."})]:[]),
+T("Segurar a escada contra ele","for",7,{flag:"sala",con:8,pat:10,r:"Ele rola onze degraus e não levanta."},{flag:"sala",hp:-35,con:8,r:"A lança atravessa o seu ombro. "+L()+" te arrasta pelo colarinho porta adentro."}),
+T("Forçar a porta antes que ele chegue","agi",6,{flag:"sala",r:"A tranca cede do seu lado. Vocês travam com um cano."},{hp:-18,r:"A porta não cede. Sobra o duto, e Otho agora sabe onde vocês estão."}),
+O("Desistir da sala e sumir pelo duto",{con:5,r:"Poeira, joelho contra joelho. A respiração dele no seu queixo."})],{vivos:4});
+
+const painel=C("Sexta noite","O painel",()=>["Mostradores mortos, três alavancas sem etiqueta: azul, verde, amarela. Riscos de unha embaixo de cada uma.",L()+" passa o dedo na poeira. “Uma dessas desliga a energia do Capitólio.”"],()=>[
+O("Passar a noite estudando os cabos",{food:-1,hp:-6,k:"eletrica",r:"Você segue fio por fio com os olhos ardendo até saber qual é."}),
+O("Dividir a última comida no chão",{con:10,food:-1,hp:10,r:"Ombro com ombro, mastigando devagar para durar."}),
+O("Falar para as câmeras sobre a casa de cada um",{pat:20,con:4,r:"A luz vermelha não pisca. Estão deixando passar."})],{se:()=>k_("sala")});
+
+const banquete=C("Sétimo dia","Banquete",()=>["A voz no céu anuncia: na Cornucópia, o que cada um mais precisa. Há um frasco marcado com o número do distrito de "+L()+".",E.flag.tratado?"A febre cedeu e voltou mais fraca. Ele jura que aguenta, sem abrir os olhos.":L()+" já não sua. A pele queima. Chama você por um nome que não é o seu."],()=>[
+T("Ir correndo, o mais rápido que der","agi",7,{flag:"tratado",food:2,con:10,r:"Você volta com o frasco entre os dentes para ter as mãos livres."},{hp:-40,flag:"tratado",con:10,r:"O machado pega o seu quadril. Você volta de quatro, o frasco na boca."}),
+T("Esperar os outros se matarem e pegar o que sobrar","fur",7,{flag:"tratado",food:3,con:8,r:"Você sai debaixo da mesa quando o gramado fica quieto."},{hp:-25,r:"Quando chega, o frasco está quebrado sob uma bota."}),
+O("Não ir. Segurar a mão dele",{con:8,r:"A noite é comprida. Você conta respirações e perde a conta."})],{vivos:3});
+
+const final=C("Nono dia","Comportas",()=>["Restam três. O machado de Vesta arranha o corrimão, metal contra metal.",E.flag.sala?"Você está na sala de controle. As câmeras piscam. "+L()+" se apoia no painel. “Decide.”":"Vocês estão na passarela da barragem, sem lugar para onde ir. "+L()+" respira no seu ombro. “Decide.”"],()=>[
+...(E.flag.sala?["azul","verde","amarela"].map(c=>O("Os dois juntos, mão sobre mão, na alavanca "+c,{plano:c})):[]),
+T("Enfrentar Vesta","for",9,{luta:1},{end:["eu","O machado é mais comprido que o seu braço. Você acerta o primeiro golpe. Só o primeiro."]}),
+O("Ficar na frente dele para Vesta chegar em você primeiro",{sem:1,end:["eu","Ele grita um nome que só usou duas vezes. O golpe dela prende no seu osso, e isso dá a ele o tempo que precisava."]}),
+O("Empurrar ele para a água e acabar com a escolha",{end:["li","Ele não se defende. Olha a sua mão, depois o seu rosto. Depois a água o leva, e o canhão soa."],culpa:1})],
+{dica:()=>E.flag.sala&&k("eletrica")?"Você lembra: a alavanca que derruba a rede é a "+E.seg.alav+".":null,vivos:3});
+
+/* ---------- depois que o par morre ---------- */
+const obj=()=>Y()?"a lâmpada que ele arrancou do macacão do desfile":"o broche de safira dele";
+const luto=[
+C("Na arena","A garra",()=>[E.culpa?"O aerodeslizador aparece acima da represa. A garra de metal desce devagar. Há sangue debaixo das suas unhas e ele não sai na água.":"O aerodeslizador aparece acima da represa e a garra de metal começa a descer. Você ainda está com a mão no braço dele.",
+ "Vesta está viva em algum lugar. O barulho vai trazer ela até aqui."],()=>[
+ O("Ficar ao lado dele até a garra levar",{paz:1,hp:-10,r:"O vento do aerodeslizador joga o cabelo dele na testa. Você arruma. A garra fecha e sua mão fica no ar."}),
+ O("Pegar uma coisa dele antes",{flag:"lembranca",r:"Você guarda "+obj()+" dentro da meia. É pequeno. Machuca a cada passo."}),
+ O("Levantar e sair sem olhar",{paz:-1,agi:1,r:"Você corre até o peito arder. Depois percebe que está contando as respirações de ninguém."})]),
+C("Na arena","Restam dois",()=>["Dois dias sem dormir. Vesta manca na passarela, arrastando o machado. Ela também está magra, e chora de raiva quando vê você.","“Vem logo”, ela diz. “Vem, que eu quero ir pra casa.”"],()=>[
+ T("Enfrentar de frente","for",5,{r:"Dura menos de um minuto. No fim ela pergunta se o canhão já tocou. Toca."},{end:["eu","O machado entra antes de você chegar perto. Você cai olhando a represa."]}),
+ T("Esperar ela cochilar","fur",5,{paz:-1,r:"Ela adormece encostada na grade. Você leva uma hora para atravessar seis metros. O canhão acorda os pássaros."},{end:["eu","O metal range sob o seu pé. Ela já estava de olho aberto."]}),
+ ...(k("eletrica")||!Y()?[O("Ligar a passarela na corrente",{paz:-1,r:"Você aprendeu onde encostar o fio. Fecha os olhos, o que não impede o cheiro. O canhão dispara."})]:[])]),
+C("Capitólio","A coroa",()=>["No palco, passam o resumo dos Jogos numa tela da altura de um prédio. A plateia suspira quando "+L()+" aparece rindo.",E.culpa?"Depois passam a sua mão. Em câmera lenta. Duas vezes.":"Depois passam o momento em que ele para de respirar. Em câmera lenta. Duas vezes.","O apresentador encosta o microfone na sua boca."],()=>[
+ O("Sorrir e agradecer, como mandaram",{r:"Sua bochecha treme de tanto segurar. Na coxia, alguém solta o ar. Sua família vai dormir em paz esta semana."}),
+ O("Dizer o nome inteiro dele e mais nada",{paz:1,flag:"nome",r:"Cortam para os comerciais. Na manhã seguinte sua mentora não olha para você, mas deixa um prato na sua porta."}),
+ T("Fazer uma piada sobre a própria vitória","car",5,{paz:-1,r:"Eles riem. Você ri junto e não consegue parar, e a música sobe para cobrir."},{paz:-1,r:"A voz quebra no meio da piada. A plateia aplaude assim mesmo."})]),
+C(()=>"",()=>"A casa nova",()=>[Y()?"A casa dos vitoriosos no Um tem lustre e onze cômodos. Sua mãe já escolheu as cortinas. Você deita no chão do banheiro, que é o menor.":"A casa dos vitoriosos no Cinco tem luz o dia inteiro. Jaeyi desmonta o interruptor da sala para ver como é um de rico. Você dorme na cozinha, de cadeira.","Às quatro da manhã você acorda procurando alguém para render no turno de guarda."],()=>[
+ O("Procurar sua mentora, ou seu mentor, e contar isso",{paz:2,r:"A porta abre antes da segunda batida. Também estava acordado. Põe água para ferver sem perguntar nada."}),
+ O("Treinar até o corpo apagar",{paz:-1,r:"Você soca a parede do porão até a mão abrir. Dorme duas horas."}),
+ O("Deixar a luz da cozinha acesa e esperar clarear",{paz:1,r:"Ninguém vai chegar. Você sabe. A luz fica."})]),
+C("Turnê da Vitória",()=>Y()?"Distrito 5":"Distrito 1",()=>Y()?["O trem para no Cinco. No palanque há um retrato dele, ampliado até virar borrão. Embaixo está Jaeyi, onze anos, de braços cruzados.","Ela interrompe o seu discurso: “Ele dormiu lá dentro? Ele não dorme com barulho.”"]:["O trem para no Um. A mãe de Ning Yi está no palanque, de luvas e joias, a coluna reta. Atrás dela, o retrato dele sorri um sorriso que você nunca viu.","Depois do discurso ela segura o seu pulso. “Ele sorria para você?”"],()=>[
+ O(()=>"",{}),
+ O("Descer do palanque e responder de perto",{paz:2,flag:"familia",r:Y()?"“Dormiu. No meu ombro. Roncou.” Ela aperta a boca. “Ele ronca mesmo.” Descruza os braços.":"“Não desse jeito.” Você mostra com a boca, torto, de um lado só. A mulher leva a mão enluvada ao rosto e não a tira de lá."}),
+ ...(E.flag.lembranca?[O("Entregar o que você guardou dele",{paz:2,flag:"familia",r:Y()?"Jaeyi vira a lâmpada contra a luz. “O filamento partiu.” “É.” “Eu conserto.” Não tem conserto. Ela guarda no bolso.":"Ela vira o broche entre os dedos. Depois o prende de volta na sua camisa e erra o furo duas vezes."})]:[]),
+ O("Ler o cartão que o Capitólio escreveu",{paz:-1,r:"São nove linhas. Na sexta está o nome dele, escrito errado. Você lê errado, como está."})]),
+C("Um ano depois","O trem de novo",()=>["Agora você é mentor. Um garoto de treze anos sobe no vagão com o cadarço solto e pede um conselho.","No seu bolso, os dedos procuram uma coisa que "+(E.flag.lembranca&&!E.flag.familia?"está lá.":"não está lá.")],()=>[
+ O("Amarrar o cadarço dele primeiro",{paz:1,final:"cuida",r:"Ele deixa, envergonhado. Depois pergunta se você tem comida."}),
+ O("“Não se apega a ninguém lá dentro.”",{final:"avisa",r:"Ele concorda com a cabeça. Você ouve a própria voz e precisa sair do vagão."}),
+ O("Perguntar se ele quer ouvir sobre alguém que você conheceu",{paz:2,final:"conta",r:"Você começa pela maçã. O trem anda duas horas e você ainda está no telhado."})])];
+luto[3].f="De volta para casa";
+luto[4].o=(o=>()=>o().slice(1))(luto[4].o);
+const LUTO=luto;
+/* ---------- depois dos jogos, os dois vivos ---------- */
+const DEPOIS=[
+C("Capitólio","Quarto branco",()=>["Você acorda num quarto sem janela, com um tubo no braço. Faz três dias. Ninguém responde onde está "+L()+".","Do outro lado da parede, alguém bate. Pode ser um cano."],()=>[
+ T("Arrancar o soro e procurar","agi",5,{con:10,r:"Você chega ao quarto vizinho antes dos enfermeiros. Ele está amarrado à cama e vira o rosto na sua direção antes de você chamar."},{con:4,r:"Seguram você no corredor. Ele ouve a briga e grita o seu nome, rouco."}),
+ O("Bater de volta na parede, duas vezes",{con:8,r:"Silêncio. Depois duas batidas, e uma terceira fraca. Vocês fazem isso até o remédio derrubar um dos dois."}),
+ O("Fingir que dorme e escutar os médicos",{fur:1,pat:5,r:"“O presidente quer os dois apaixonados”, diz um. “Se for romance, o apagão foi loucura de amor. Se não for, foi outra coisa.”"})]),
+C("Capitólio","A visita",()=>["O presidente toma café na sua poltrona. Cheira a cravo. Há uma foto "+(Y()?"da sua mãe":"da sua irmã")+" no pires, como se ele a tivesse esquecido ali.","“Onze segundos sem luz”, ele diz. “Explique para mim o que foi aquilo.”"],()=>[
+ O("“Eu não sabia viver sem ele.”",{flag:"teatro",r:"Ele mexe o café. “Ótimo. Então não vai parar de demonstrar.” Leva a xícara. Deixa a foto."}),
+ O("“Ideia minha. Ele só obedeceu.”",{con:-6,flag:"culpado",r:"“Que generoso.” Ele desliga um gravador no bolso. Essa frase vai chegar até "+L()+", sem a parte em que a sua voz treme."}),
+ O("“Foi um fio e uma alavanca. O senhor devia consertar.”",{flag:"rebelde",pat:-10,r:"Ele ri, e a risada acaba de repente. No dia seguinte o seu distrito fica sem carne."})]),
+C("Capitólio, ao vivo","Um sofá para dois",()=>["Puseram vocês num sofá curto. As coxas encostam. Ele está mais magro, e a maquiagem não cobre o corte no queixo.","“Um beijo!”, pede o apresentador, e a plateia bate os pés."],()=>[
+ O("Beijar como eles querem",{pat:15,con:-4,r:"A boca dele está seca e parada. No intervalo ele pergunta, sem olhar: “Aquele foi qual? O seu ou o deles?”"}),
+ O("Encostar a testa na dele e ficar",{con:12,r:"Demora demais para a televisão. Começam a tossir na plateia. Ele sussurra que o seu hálito é de remédio. Não se mexe."}),
+ T("Desviar com uma piada","car",6,{pat:8,con:6,r:"Riso geral. Por baixo da almofada, o mindinho dele engancha no seu."},{pat:-6,r:"A piada cai mal. Vocês beijam depressa, batendo os dentes."})]),
+C("Três meses depois","Telefone",()=>["Cada um no seu distrito. O telefone da casa dos vitoriosos toca aos domingos e faz um clique a mais: tem alguém ouvindo.",Y()?"“Tá comendo?”, ele pergunta. Chia.":"“O Um tá igual”, ele diz. Chia. “Eu que não estou.”"],()=>[
+ O(E.flag.assobio?"Assobiar duas curtas e uma longa":"Ficar na linha sem dizer nada",{con:12,r:E.flag.assobio?"Ele responde. A longa continua errada. Quem ouve a fita não entende nada.":"Onze minutos de chiado e respiração. Ele desliga primeiro e liga de novo."}),
+ O("Falar de arroz, de chuva, do cano da pia",{con:8,r:"Ele dá instruções sobre o cano durante meia hora. Você não tem cano vazando."}),
+ O("Deixar tocar, para protegê-lo",{con:-14,flag:"sumiu",r:"Toca dezenove vezes. No domingo seguinte, onze. No outro, você fica do lado do telefone e ele não toca."})]),
+C("Turnê da Vitória","Vagão dezessete",()=>[E.flag.sumiu?"Ele entra no trem e passa por você. Só à noite a porta da sua cabine abre. “Você não atendeu.”":"No trem, há duas cabines. Às três da manhã uma delas está vazia.","Ele treme. Sonhou com os degraus."],()=>[
+ O("“Fica. Não precisa falar.”",{con:10,r:"Ele deita por cima das cobertas, de sapatos. Acorda com a marca do seu botão na bochecha."}),
+ O("Contar o seu pesadelo antes que ele conte o dele",{con:12,paz:1,r:"Você chega na parte da água e a voz some. Ele completa, errado, com o sonho dele."}),
+ O("Dizer que assim os dois nunca vão melhorar",{con:-10,r:"Ele senta na beira da cama um tempo. “Pode ser.” Volta para a outra cabine e deixa a porta aberta."})]),
+C("Um ano depois","Apagão",()=>["A luz do distrito apaga. Onze segundos. Acende. Apaga de novo: alguém lá fora está contando.","Ele aparece na sua porta com uma mochila. Não deveria ter conseguido sair do distrito dele. “Tem um pessoal”, diz. “Querem a gente. A represa, de novo.”"],()=>[
+ O("“Eu vou.”",{reb:1,r:"Você procura as botas no escuro. Ele acha uma, você a outra."}),
+ O("“Atravessa a cerca comigo. Só nós.”",{final:"fuga",r:"Ele fica calado enquanto a luz pisca três vezes. “Só até parar de procurarem a gente?” Você não promete."}),
+ O("“Não. Eu não volto para lá.”",{final:"fica",r:"Ele põe a mochila no chão. Olha para ela muito tempo."})])];
+/* ---------- desfechos ---------- */
+function desfecho(t){
+ if(t==="reb")return desfechoReb();
+ if(t==="luto"){const p=E.paz||0,f=E.flag.final;
+  const culpa=E.culpa?["Às vezes você lava as mãos até a pele rachar. Sabe por quê."]:[];
+  if(p>=5)return["A luz acesa",[f==="conta"?"O garoto do cadarço volta vivo, ou não volta. Antes de entrar, ele sabe quem foi "+L()+".":"Você repete o nome dele em voz alta uma vez por dia. Alguns dias sai inteiro.",Y()?"A irmã dele manda desenhos de lâmpadas. Você cola na parede da cozinha.":"A mãe dele manda uma carta por mês, sem assunto. Você responde contando o que comeu.",...culpa,"Você não melhora de uma vez. Hoje dormiu na cama."]];
+  if(p>=1)return["Vitorioso",["Você aparece nas festas, assina fotos, leva tributos até o trem.","Há um cômodo onde você não entra. Lá ficam o que sobrou e a lâmpada queimada do teto, que você não troca.",...culpa]];
+  return["O nono dia",["Você venceu. Repetem isso quando você acorda gritando.","Todo ano, na Colheita, você conta os degraus do palanque. Sempre espera encontrar cento e doze. São cinco.",...culpa]]}
+ const f=E.flag.final,perto=E.con>=80;
+ if(f==="fuga")return["Depois da cerca",[perto?"Uma cabana sem energia. Ele reclama do frio, você reclama dele. À noite, um dos dois acende o fogo para o outro achar o caminho.":"A cabana tem um quarto e silêncio demais. Ele sai para caçar e demora. Você não sabe se ele volta porque quer ou porque não há outro lugar.","No horizonte, de vez em quando, um distrito inteiro apaga. Nenhum dos dois comenta."]];
+ return["Vigiados",[perto?"Ele fica também. Casam-se diante das câmeras, e depois sozinhos, na cozinha, com pão. Os clarões continuam lá fora.":"Ele vai sozinho. Deixa um bilhete com o desenho de um cano e instruções para o conserto.",perto?"Ele acorda às três e olha para a porta. Você finge não ver.":"Aos domingos você fica do lado do telefone."]]}
+
+/* ---------- antes da Colheita ---------- */
+const HAB={lapidador:"Mão de lapidador",avaliador:"Olho de avaliador",salao:"Voz de salão",corrente:"Mão de eletricista",torre:"Perna de torre",apagao:"Olhos de apagão"};
+const tem=h=>E.hab===h, al=a=>E.al[a];
+const PRE={
+lapidador:C("Distrito 1, um mês antes","A bancada",()=>["Na oficina da sua mãe, uma safira do tamanho de uma unha está presa no torno. O cliente é do Capitólio. A pedra tem uma falha por dentro, e um golpe errado a parte em três.","Sua mãe põe o cinzel na sua mão e sai da sala."],()=>[
+ O("Girar a pedra na luz até achar o veio",{hab:"lapidador",agi:1,r:"Quarenta minutos olhando, um golpe. A pedra abre onde você quis. Desde então você repara em veios, dobradiças, costuras."}),
+ O("Bater de uma vez, antes de pensar",{hab:"lapidador",for:1,r:"A safira abre limpa. Seu pulso soube antes de você."})]),
+avaliador:C("Distrito 1, um mês antes","O falsificador",()=>["Um homem de anéis demais despeja pedras no balcão e sorri sem parar. Sua mãe está nos fundos.","Três são vidro. Ele aposta que você não percebe."],()=>[
+ O("Olhar as pedras, depois a boca dele",{hab:"avaliador",sob:1,r:"Ele pisca antes de empurrar cada falsa. Você separa as três. Desde então, gente mentindo faz coceira na sua nuca."}),
+ O("Encostar cada uma no lábio para sentir o frio",{hab:"avaliador",fur:1,r:"Vidro esquenta rápido. Você aprendeu a testar tudo antes de engolir, literal ou não."})]),
+salao:C("Distrito 1, um mês antes","A recepção",()=>["Jantar para compradores do Capitólio. Uma mulher de cílios dourados derrama vinho no próprio vestido e olha em volta procurando um culpado. O garçom tem treze anos."],()=>[
+ O("Dizer que foi você e pedir uma dança como multa",{hab:"salao",car:1,pat:6,r:"Ela ri, o garçom some, e três convidados perguntam o seu nome."}),
+ O("Elogiar a mancha até ela achar que é moda",{hab:"salao",car:1,r:"Na semana seguinte vendem vestidos manchados. Você descobriu que essa gente acredita em quase tudo dito devagar."})]),
+corrente:C("Distrito 5, um mês antes","O transformador",()=>["O transformador da escola solta fumaça e o técnico só vem na sexta. Jaeyi, sua irmã, puxa a sua manga: a prova dela é hoje."],()=>[
+ O("Abrir a caixa e religar pela linha reserva",{hab:"corrente",sob:1,r:"As lâmpadas voltam. Seus dedos sabem qual fio morde e qual está morto."}),
+ O("Improvisar uma ponte com um garfo da merenda",{hab:"corrente",fur:1,r:"Um estouro, depois luz. O diretor finge que não viu o garfo."})]),
+torre:C("Distrito 5, um mês antes","A torre três",()=>["A pipa de Jaeyi prendeu no alto da torre de transmissão, desligada para manutenção. Ela diz que não liga. Está olhando para cima há dez minutos."],()=>[
+ O("Subir pela estrutura de fora",{hab:"torre",agi:2,r:"Sessenta metros, vento nos ouvidos. Você desce com a pipa nos dentes."}),
+ O("Subir devagar, testando cada barra",{hab:"torre",agi:1,sob:1,r:"Uma barra enferrujada cede e você já estava apoiado na outra."})]),
+apagao:C("Distrito 5, um mês antes","Toque de recolher",()=>["O Capitólio corta a luz do bairro para punir a queda de produção. Jaeyi está com febre e o remédio fica na casa da enfermeira, depois de duas patrulhas."],()=>[
+ O("Ir pelos telhados",{hab:"apagao",fur:2,r:"Você conta passos, para quando o facho passa. Volta antes da água ferver."}),
+ O("Ir pela vala, sem pressa",{hab:"apagao",fur:1,sob:1,r:"Seus olhos se acostumam. No escuro você agora enxerga o que os outros tropeçam."})])};
+const pre={get f(){return PRE[E.pre].f},get t(){return PRE[E.pre].t},p:()=>PRE[E.pre].p(),o:()=>PRE[E.pre].o()};
+
+/* ---------- os outros tributos ---------- */
+const NOME={nara:"Nara, do Sete",pim:"Pim, do Nove",sula:"Sula, do Três",bento:"Bento, do Onze"};
+const aliados=()=>Object.keys(E.al);
+const mesa=C("Capitólio","Quem senta com quem",()=>["Na hora do almoço cada um escolhe uma mesa, e as câmeras anotam.","Nara, do Sete, afia um garfo na borda do prato. Sula, do Três, monta um rádio com talheres. Bento, do Onze, divide o pão em partes iguais. Pim, do Nove, tem doze anos e nenhuma companhia."],()=>[
+ O("Sentar com Nara",{al:"nara",for:1,r:"“Se tu me atrapalhar, eu te largo.” Ela empurra o sal na sua direção. É um sim."}),
+ O("Sentar com Sula",{al:"sula",sob:1,r:"Ela não levanta os olhos. “Segura esse fio.” Você segura o almoço inteiro."}),
+ O("Sentar com Bento",{al:"bento",for:1,r:"Ele te passa um pedaço antes de perguntar o nome."}),
+ O("Sentar com Pim",{al:"pim",pat:8,fur:1,r:"O menino conta que sabe assobiar com folha. Uma câmera dá zoom em vocês."}),
+ O("Comer sozinho",{fur:1,pat:-4,r:"Ninguém te deve nada, e você não deve a ninguém."})]);
+const proposta=C("Capitólio","No bebedouro",()=>["Vesta, do Dois, enche um copo ao seu lado. Ela é alta, sardenta e nunca pisca na hora certa.",Y()?"“Você é nosso, né? Então larga essa gente.”":"“Te dou um lugar no bando. Tu liga as armadilhas, a gente não te mata primeiro.”"],()=>[
+ O("Aceitar a proteção dos carreiristas",{flag:"pacto",pat:6,food:1,r:"Ela aperta a sua mão até os ossos estalarem. Do outro lado da sala, alguém deixou de sorrir para você."}),
+ O("Recusar e trazer mais alguém para o seu lado",{al:"nara",pat:-2,r:"“Pena.” Vesta derrama o resto do copo no seu sapato. Nara viu e levanta o queixo: agora está dentro."}),
+ O("Dizer que vai pensar e observar o bando",{fur:1,k:"nos",r:"Você passa a tarde olhando. Aprende como Otho arma os nós dele, e onde erra."})]);
+
+const nara=C("Segundo dia","Machado",()=>[al("nara")?"Nara cai de um galho na sua frente, o machado no ombro. “Demorou.” Ela achou um ninho com ovos.":"Um machado crava no tronco a um palmo da sua orelha. Nara, do Sete, desce do galho para buscar."],()=>al("nara")?[
+ O("Dividir os ovos entre todos",{food:1,con:4,r:"Ela come o dela cru e vigia enquanto vocês dormem."}),
+ O("Pedir que ela ensine a usar o machado",{for:2,r:"“De novo. Tá com medo do cabo.” No fim da tarde seus ombros tremem."}),
+ O("Guardar a sua comida longe dela",{fur:1,perde:"nara",r:"Ela repara. De manhã sobrou só a marca no chão."})]:[
+ T("Oferecer comida em troca de trégua","car",5,{al:"nara",food:-1,r:"Ela pesa o pão na mão. “Até sobrar pouca gente.”"},{hp:-20,r:"Ela pega o pão e devolve com o cabo do machado nas suas costelas."}),
+ T("Arrancar o machado do tronco antes dela","for",6,{faca:1,for:1,r:"Ela levanta as mãos e recua, xingando."},{hp:-28,r:"O cabo está fundo demais. Ela não precisa do machado para quebrar o seu nariz."}),
+ O("Correr",{agi:1,pat:-5,r:"Você corre bem. A transmissão ri."})],{vivos:12});
+const pim=C("Terceiro dia","Folha",()=>[al("pim")?"Um assobio de folha, três vezes. É Pim, preso pelo pé numa armadilha de Otho.":"Alguém chora dentro de um cano. É o menino do Nove, o pé preso num arame."],()=>[
+ T("Soltar o arame com cuidado","fur",5,{al:"pim",pat:12,con:6,k:"plantas",r:"Ele paga com o que sabe: quais folhas o avô dele comia. "+L()+" fica olhando você amarrar o cadarço do menino."},{al:"pim",hp:-18,r:"O arame volta e abre a sua mão. O menino sai livre."}),
+ O("Dar água e deixar o menino ali",{food:-1,pat:-8,perde:"pim",r:"O canhão toca uma hora depois. Ninguém comenta."}),
+ O("Pedir ajuda às câmeras por ele",{pat:-10,al:"pim",r:"Cai um paraquedas com uma lâmina pequena. Alguém pagou caro por um menino do Nove."})]);
+const gente=()=>aliados();
+const baixa=C("Sexto dia","Gritos no vertedouro",()=>[gente().length?"É a voz de "+NOME[gente()[0]].split(",")[0]+". Otho encurralou seu aliado na beira do vertedouro.":"Bento, do Onze, está encurralado na beira do vertedouro. Otho ri alto."],()=>[
+ T("Entrar na briga","for",7,{al:gente()[0]||"bento",pat:14,r:"Otho cai na água. Quem você salvou segura o seu pulso e não solta por um tempo."},{hp:-35,pat:8,perde:gente()[0],r:"Você chega tarde. O canhão toca com o machado ainda na sua perna."}),
+ T("Atirar pedras de longe e sumir","fur",6,{al:gente()[0]||"bento",r:"Otho vira a cabeça, e é o bastante para o outro escapar."},{perde:gente()[0],pat:-6,r:"A pedra erra. O canhão não."}),
+ O("Tapar os ouvidos e seguir",{perde:gente()[0],pat:-12,paz:-1,r:"O canhão toca. "+L()+" anda dez passos à sua frente o resto da tarde."})],{vivos:5});
+const radio=C("Quarta tarde","O rádio de Sula",()=>[al("sula")?"Sula encontrou vocês pelo chiado. O rádio de talheres funciona. “A sala de comando manda em tudo. Escuta.”":"Sula está sentada dentro de um quadro de força aberto, o rádio de talheres no colo. Ela não se assusta. “Dou o que ouvi. Quero comida.”"],()=>al("sula")?[
+ O("Escutar até a pilha morrer",{k:"eletrica",sob:1,r:"Vozes de técnicos, números. Você agora sabe qual comando corta o quê."}),
+ O("Usar o rádio para descobrir onde o bando dorme",{fur:2,food:2,r:"Vocês passam de noite pelo acampamento e saem com duas mochilas."})]:[
+ O("Pagar com comida",{food:-1,al:"sula",k:"eletrica",r:"Ela mastiga e fala de boca cheia sobre as alavancas."}),
+ O("Tomar o rádio",{pat:-10,k:"clima",r:"Ela não reage. “Vai precisar de mim.” O rádio só chia na sua mão."}),
+ O("Ir embora",{r:"O chiado segue vocês por cem metros."})]);
+const presente=C("Quarta manhã","Paraquedas",()=>["Um bipe. O paraquedas prateado cai entre vocês dois. Os patrocinadores estão gostando do que veem."],()=>[
+ O("Comida para muitos dias",{food:3,r:"Pão, queijo, carne. Você conta e reconta."}),
+ O("Um frasco de remédio",{hp:30,r:"A dor recua em minutos."}),
+ O("Olhar a câmera e agradecer antes de abrir",{pat:10,food:1,car:1,r:"Alguém no Capitólio se emociona e aumenta a aposta."})],{se:()=>E.pat>=35});
+
+/* ---------- entrevista ---------- */
+const perg=(n,p,o)=>C("Capitólio, ao vivo","Pergunta "+n+" de 3",p,o);
+const q1=perg(1,()=>["A poltrona é funda demais. O apresentador cheira a talco.","“Vamos começar leve. O que você mais vai sentir falta de casa?”"],()=>[
+ T(Y()?"Falar da oficina e do barulho do torno":"Falar de Jaeyi, que conserta rádio melhor que você","car",4,{pat:12,con:5,r:"A plateia faz silêncio, do tipo bom. Na coxia, "+L()+" para de roer a unha."},{pat:2,r:"Você engole no meio e perde o fio."}),
+ O("“Do chuveiro. O daqui tem perfume demais.”",{pat:8,car:1,r:"Riso fácil."}),
+ O("“Nada.”",{pat:-7,con:-3,fur:1,r:"“Nada!”, ele repete, sem saber o que fazer com a palavra."})]);
+const q2=perg(2,()=>["“Treze mil apostas já foram feitas. Por que alguém deveria pôr dinheiro em você?”"],()=>[
+ T("Prometer um espetáculo","car",6,{pat:20,con:-6,r:"Aplausos de pé. "+L()+" te olha como se não te conhecesse."},{pat:-6,r:"Soa decorado. Alguém boceja perto do microfone."}),
+ O("Mostrar o que sabe fazer com as mãos",{pat:10,r:(E.hab==="corrente"?"Você acende um abajur com um clipe.":E.hab==="lapidador"?"Você corta a flor da lapela dele em dois sem tocar no tecido.":"Você faz um truque rápido com o anel dele e devolve antes que perceba.")}),
+ O("“Não deveria. Guardem o dinheiro.”",{pat:-10,con:8,r:"A sala murcha. Na coxia, alguém solta uma risada pelo nariz. É ele."})]);
+const q3=perg(3,()=>["O apresentador se inclina. “E o coração? Soube de um certo encontro no telhado…”"],()=>[
+ T(Y()?"“O do Cinco rouba a minha paciência.”":"“Pergunta pro do Um por que ele tá vermelho.”","car",5,{pat:18,con:10,flag:"amantes",r:"A plateia levanta. Vão querer ver vocês dois juntos até o fim."},{pat:6,con:-8,r:"A piada sai torta. Ele passa por você no corredor sem parar."}),
+ O("“Isso eu não entrego pra vocês.”",{con:12,pat:-3,r:"Ele ouve. No elevador, a mão dele segura a porta até você entrar."}),
+ O("“Coração atrapalha. Eu vim ganhar.”",{con:-14,pat:8,r:"Os apostadores gostam. "+L()+" desce pela escada."})]);
+
+/* ---------- avaliação ---------- */
+const aval=C("Capitólio","Avaliação privada",()=>["Os doze jurados estão jantando. Há um porco assado na mesa, e ninguém levanta os olhos quando você entra.","Você tem uma única demonstração para impressionar."],()=>[
+ T("Demonstração de força","for",6,{pat:20,r:"Nota dez. O boneco perde a cabeça e um jurado engasga."},{pat:3,r:"A lâmina prende no boneco. Você puxa. E puxa."}),
+ T("Atravessar as cordas sobre a mesa deles","agi",6,{pat:20,r:"Você aterrissa ao lado do porco. Aplaudem de boca cheia."},{hp:-6,pat:2,r:"A corda escapa. Você cai no molho."}),
+ T("Desaparecer na sala","fur",6,{pat:18,r:"Procuram por quatro minutos. Você estava debaixo da toalha, com o garfo de um jurado na mão."},{pat:3,r:"Seu pé aparece. Um jurado acena para ele."}),
+ O({lapidador:"Partir a taça do presidente do júri num ponto só",avaliador:"Apontar qual jurado está usando joia falsa",salao:"Sentar à mesa e conduzir a conversa",corrente:"Apagar e acender o salão com o garfo do porco",torre:"Subir pela parede até o lustre",apagao:"Apagar as velas e servir os jurados no escuro"}[E.hab],{pat:24,r:"Doze garfos param no ar. Nota onze."}),
+ O("Fazer o mínimo, de propósito",{fur:1,pat:-5,r:"Nota cinco. No ginásio, ninguém anota o seu nome."})]);
+
+/* ---------- rebelião ---------- */
+const vivo=()=>!E.liMorto;
+const convite=C("Uma noite","O assobio",()=>["Três notas debaixo da janela. Uma mulher de uniforme cinza espera no quintal, sem arma à vista.","“Sou Mirra. O Distrito Treze não morreu. Precisamos de um rosto, e o país já conhece o seu.”"],()=>[
+ O("Calçar as botas e ir",{reb:1,r:"Você deixa a porta aberta e a luz acesa."}),
+ O("Fechar a janela",{r:"Ela deixa um pino em forma de tordo no parapeito. Você não toca nele. Também não joga fora."})]);
+const REB=[
+C("Distrito Treze","Debaixo da terra",()=>["Trinta andares abaixo do chão. O ar tem gosto de filtro. Mirra estende um traje preto com asas bordadas.",vivo()?L()+" está encostado na porta, de braços cruzados. “Pergunta o preço.”":"No bolso do traje, sem perceber, você procura por ele."],()=>[
+ O(vivo()?"“Eu visto. Ele não entra em missão.”":"“Eu visto. A família dele vem para cá.”",{con:-6,paz:1,flag:"condicao",r:vivo()?"“Você não decide isso”, ele diz, e sai. Mirra anota mesmo assim.":"Ela hesita, depois assina. O pessoal chega numa carroça três dias depois."}),
+ O("“Eu visto se a gente tirar as crianças dos distritos primeiro.”",{paz:1,pat:10,r:"Mirra calcula em silêncio. “Custa uma semana.” Custa."}),
+ O("Vestir sem pedir nada",{flag:"soldado",con:4,r:"“Bom soldado”, ela diz. A palavra fica grudada."})]),
+C("Distrito Treze","O primeiro tordo",()=>["Vento de ventilador, fumaça de mentira, uma câmera. “Diz a frase”, pede o diretor. A frase é comprida."],()=>[
+ O("Dizer a frase como está escrita",{pat:-8,r:"Parece propaganda de sabão. Repetem catorze vezes."}),
+ T("Jogar o papel fora e falar de quem você perdeu ou quase perdeu","car",5,{pat:25,paz:1,r:"Ninguém manda cortar. À noite há tordos pintados em quatro distritos."},{pat:8,r:"A voz falha na metade. Aproveitam a falha."}),
+ O("Mostrar o que você faz: "+"sem uma palavra",{pat:15,r:{lapidador:"Você talha um tordo num vidro com um golpe. A rachadura vira bandeira.",avaliador:"Você quebra uma coroa do Capitólio e mostra que é vidro.",salao:"Você olha na lente até parecer que está na sala de cada um.",corrente:"Você acende um tordo de lâmpadas num prédio inteiro.",torre:"Você hasteia o pano no alto de uma torre, sem corda.",apagao:"Você acende um fósforo numa cidade apagada. Outros respondem."}[E.hab]})]),
+C("Distrito Oito","Hospital",()=>["O hospital é um armazém de tecidos. Feridos levantam três dedos quando você entra. Então os aviões aparecem."],()=>[
+ T("Carregar os feridos para o porão","sob",6,{paz:1,pat:12,r:"Onze saem vivos. Uma velha beija a sua luva suja."},{hp:-40,paz:1,r:"O teto vem abaixo sobre a sua perna. Tiram você com um pé-de-cabra."}),
+ T("Subir no telhado e atirar nos aviões","agi",7,{pat:20,r:"Um cai soltando fumaça. A imagem roda o país."},{hp:-50,pat:10,r:"A explosão te joga do telhado."}),
+ O("Obedecer a Mirra e evacuar",{pat:-12,paz:-1,r:"Do aerodeslizador, o armazém é um quadrado laranja."})]),
+C(()=>"Capitólio na tela",()=>vivo()?"A captura":"A voz dele",()=>vivo()?["Na volta, o pelotão dele não desce do avião. Dois dias depois "+L()+" aparece na TV, magro, lendo: o tordo me usou."]:["A tela do refeitório liga sozinha. É a voz de "+L()+", montada com pedaços de entrevista: “Foi você que me deixou morrer.”"],()=>vivo()?[
+ T("Ir buscar ele, com ou sem ordem","fur",6,{con:14,flag:"resgatou",r:"Você o acha numa cela branca. Ele se encolhe antes de reconhecer. Depois agarra o seu traje pelas asas."},{hp:-35,flag:"resgatou",con:6,r:"O alarme dispara. Vocês saem, você com uma bala no ombro."}),
+ O("Oferecer a sua rendição ao vivo em troca dele",{con:10,pat:15,flag:"resgatou",r:"O país inteiro protesta. Mirra resgata os dois antes da troca, furiosa."}),
+ O("Continuar gravando: é o que mantém ele vivo",{con:-16,pat:10,paz:-1,r:"Funciona. Ele volta um mês depois e não dorme no mesmo quarto que você."})]:[
+ O("Ouvir até o fim e responder ao vivo",{paz:2,pat:18,r:"“Ele não falava assim. Ele mastigava o fim das palavras.” O corte do sinal vem tarde."}),
+ O("Quebrar a tela",{paz:-1,r:"Os cacos entram no punho. A voz continua no corredor."}),
+ O("Pedir a Mirra que use isso contra eles",{pat:10,r:"Ela usa. Você vira o viúvo do país, palavra que ninguém te perguntou."})]),
+C("A represa","De volta",()=>["A represa alimenta o Capitólio. Cento e doze degraus, de novo.",gente().length?"Ao seu lado: "+gente().map(a=>NOME[a].split(",")[0]).join(" e ")+".":"Você sobe com soldados cujos nomes não aprendeu."],()=>[
+ T("Liderar pela escada","for",7,{pat:15,r:"Você chega em cima com o traje rasgado."},{hp:-45,r:"Um tiro atravessa a asa bordada e o seu flanco."}),
+ T("Entrar pelos dutos","fur",6,{r:"Você sai atrás deles. Ninguém atira."},{hp:-30,r:"O duto cede."}),
+ ...(gente().length?[O("Mandar seu aliado abrir caminho por onde só ele sabe",{paz:1,con:5,r:"Funciona. Na arena vocês se conheceram por um prato de comida."})]:[]),
+ O("Derrubar a represa inteira",{pat:-15,paz:-2,flag:"inundou",r:"O Capitólio apaga. Rio abaixo havia uma vila."})]),
+C("A mansão","O voto",()=>["O presidente está algemado numa estufa de rosas. No salão ao lado, Mirra propõe uma última edição dos Jogos, com os filhos do Capitólio.","Pedem o seu voto primeiro. Há uma arma no seu coldre."],()=>[
+ O("“Não. Nunca mais criança nenhuma.”",{paz:2,flag:"voto_nao",r:"Três mãos acompanham a sua. Depois cinco. Mirra fecha a pasta."}),
+ O("Votar sim e olhar para o chão",{paz:-3,flag:"voto_sim",r:vivo()?L()+" tira a mão da sua.":"Você procura o que ele diria e não gosta do que encontra."}),
+ O("Atirar no presidente",{paz:-1,flag:"atirou",r:"As rosas ficam salpicadas. Não passa nada dentro de você por uns bons minutos."}),
+ O("Virar a arma para Mirra",{flag:"mirra",pat:-20,r:"Ela cai sobre a proposta. Prendem você antes do eco acabar."})])];
+function desfechoReb(){const p=E.paz||0;
+ if(E.flag.mirra)return["O tordo na gaiola",["Julgam você por três semanas. A sentença é voltar para casa e não sair de lá.",vivo()?L()+" vai junto. Ninguém o obrigou. Na primeira noite ele dorme no chão, atravessado na porta.":"A casa é grande. Você deixa uma cadeira puxada."]];
+ if(E.flag.voto_sim)return["O tordo que cantou errado",["Os novos Jogos duram nove dias. Você assiste ao primeiro e passa os outros oito no banheiro.",vivo()?L()+" mandou uma carta, sem abraço no fim.":"Você não diz o nome dele há um mês. Acha que perdeu o direito."]];
+ if(p>=4)return["O tordo pousa",["A guerra acaba numa terça. Você devolve o traje dobrado e fica com o pino.",vivo()?(E.con>=75?"Vocês plantam coisas que não vingam. Ele pergunta se você comeu; você pergunta se ele dormiu. Os dois mentem menos que antes.":"Moram na mesma rua. Alguns dias ele atravessa. Alguns dias é você."):"No aniversário dele você sobe ao telhado e assobia duas curtas e uma longa, errando a longa como ele errava."]];
+ return["O tordo sem voz",["O país te dá uma medalha e uma casa longe.",vivo()?L()+" bate na porta aos domingos. Você abre em um a cada três.":"Há um retrato dele virado para a parede. Tem dias em que você desvira."]]}
+
+luto.push(convite);
+const ROTEIRO=[pre,colheita,trem,desfile,treino(1),mesa,int1,treino(2),proposta,int2,treino(3),aval,q1,q2,q3,int3,corn,agua,bagas,nara,bando,sozinho,pim,enc,lagar,presente,radio,caes,ferida,tempo,beijo,baixa,escada,painel,banquete,final];
+const NOITE=new Set([agua,enc,caes,tempo,escada,banquete]);
+function k_(f){return E.flag[f]}
+
+/* ---------- motor ---------- */
+function novo(q){const habs=q==="y"?["lapidador","avaliador","salao"]:["corrente","torre","apagao"];
+ return{q,i:0,hp:100,pat:q==="y"?18:8,con:q==="y"?15:20,food:0,faca:0,vivos:24,pre:habs[rnd(3)],hab:null,al:{},
+ st:q==="y"?{for:6,agi:5,sob:2,fur:3,car:6}:{for:4,agi:5,sob:6,fur:5,car:3},
+ k:{},flag:{},eco:null,end:null,
+ seg:{agua:["cano","lago","poca"][rnd(3)],baga:["roxa","branca","vermelha"][rnd(3)],cao:["fogo","agua"][rnd(2)],tempo:["gas","raio"][rnd(2)],alav:["azul","verde","amarela"][rnd(3)]}}}
+function chance(o){let x=.48+(E.st[o.s]-o.d)*.15+Math.min(.1,aliados().length*.05);if(E.hp<=40)x-=.2;if(rota()[E.i]===corn&&E.flag.pacto)x+=.25;return Math.max(.08,Math.min(.95,x))}
+const rota=()=>E.fase==="luto"?LUTO:E.fase==="depois"?DEPOIS:E.fase==="reb"?REB:ROTEIRO;
+function salvaram(){ /* patrocinadores (ou, na guerra, aliados) no último instante */
+ const p=E.fase==="reb"?.2+aliados().length*.25:Math.min(.7,E.pat/140);
+ if((E.usos||0)>=2||(E.fase!=="reb"&&E.pat<15)||Math.random()>=p)return false;
+ E.usos=(E.usos||0)+1;
+ E.hp=40;if(E.fase!=="reb")E.pat=lim(E.pat-30,100);E.salvo=1;
+ E.eco=E.fase==="reb"?"Alguém te arrasta pelo colarinho para fora do fogo. Você apaga e acorda na enfermaria, vivo.":"Um bipe. Um paraquedas cai no seu peito com um frasco prateado. Os seus patrocinadores pagaram por mais um dia. Restam menos deles, porque custou caro.";
+ return true}
+function fim(t,txt,sem){
+ if(t==="eu"&&!sem&&salvaram())return;
+ if(t!=="eu"&&!E.fase){E.fase=t==="li"?"luto":"depois";E.liMorto=t==="li"?1:0;E.i=0;E.paz=E.paz||0;
+  E.eco=t==="li"?txt:"A represa inteira treme sob as mãos de vocês. O Capitólio pisca e fica no escuro por onze segundos. A voz no céu gagueja e anuncia dois vitoriosos.";return}
+ E.end=[t,txt]}
+function plano(c){
+ if(c!==E.seg.alav)return fim("eu","A alavanca desce e nada apaga. A sirene toca. Os dutos da sala abrem, e o gás chega primeiro em você.",1);
+ if(E.con<80)return fim("eu","A mão dele sai de baixo da sua na hora em que o machado atravessa a porta. Não houve tempo de saber se foi medo de Vesta ou de você.",1);
+ if(E.pat<55)return fim("li","As luzes morrem, mas quase ninguém estava assistindo. Sem plateia, o Capitólio não negocia: solta o gás. Quando você volta a enxergar, "+L()+" não se mexe. O canhão dispara.");
+ if(E.hp<45)return fim("li","Suas pernas dobram. A alavanca sobe, a porta cai, e é "+L()+" quem se põe na frente do machado. O canhão é dele. Vesta, ferida, foge escada abaixo.");
+ fim("dois","")}
+function aplicar(x){
+ if(x.culpa)E.culpa=1;if(x.paz)E.paz=(E.paz||0)+x.paz;if(x.final)E.flag.final=x.final;
+ if(x.end)return fim(x.end[0],x.end[1],x.sem);
+ if(x.plano)return plano(x.plano);
+ if(x.luta){const p=.3+(E.hp>60?.2:0)+(E.faca?.1:0)+(E.st.for>=8?.2:0)+aliados().length*.1;return Math.random()<p?fim("li",L()+" se enfia entre você e o machado. O canhão soa enquanto Vesta, mancando, foge escada abaixo."):fim("eu","Vesta cai, e leva você junto pela borda da barragem.")}
+ E.hp=lim(E.hp+Math.round((x.hp||0)*((x.hp<0&&!E.fase)?1.25:1)),100);E.pat=lim(E.pat+(x.pat||0),100);E.con=lim(E.con+(x.con||0),100);E.food=lim(E.food+(x.food||0),9);
+ for(const s in ST)if(x[s])E.st[s]=lim(E.st[s]+x[s],10);
+ if(x.k)E.k[x.k]=1;if(x.k2)E.k[x.k2]=1;if(x.flag)E.flag[x.flag]=1;if(x.flagoff)delete E.flag[x.flagoff];if(x.faca)E.faca=1;
+ if(x.hab){E.hab=x.hab;if(x.hab==="corrente")E.k.eletrica=1;if(x.hab==="salao")E.pat+=6}
+ if(x.al)E.al[x.al]=1;if(x.perde)delete E.al[x.perde];
+ E.eco=x.r||null;
+ if(x.reb){E.fase="reb";E.i=0;E.hp=Math.max(E.hp,80)}}
+/* opções extras que a habilidade libera */
+function extras(s){const h=E.hab,x=[];
+ if(s===enc&&h==="lapidador")x.push(O("Cortar o fio da armadilha num golpe, sem tocar nele",{con:14,pat:8,r:"A faca passa entre dois dedos dele e parte o fio. Ele olha a própria mão um bom tempo."}));
+ if(s===ferida&&h==="lapidador")x.push(O("Fechar a ferida com pontos de cravação",{con:14,flag:"tratado",r:"Pontos iguais, rentes. Ele confere e não acha um torto."}));
+ if((s===agua||s===bagas)&&h==="avaliador")x.push(O("Testar uma gota no lábio antes de escolher",{sob:1,hp:-3,food:1,r:"Formiga, cospe, passa para a próxima. Você acha a que não arde."}));
+ if(s===bando&&h==="avaliador")x.push(O("Perceber que Vesta está mentindo e sair antes",{food:3,flag:"desertor",flagoff:"bando",pat:6,r:"A coceira na nuca não falha. Era hoje. Você sai com a mochila dela."}));
+ if((s===sozinho||s===beijo)&&h==="salao")x.push(O("Conversar baixinho com as câmeras",{pat:18,r:"Você conta um segredo pequeno ao país. Os apostadores adoram saber segredos."}));
+ if((s===caes||s===escada)&&h==="torre")x.push(O("Escalar por fora e puxar ele depois",{con:8,pat:8,flag:s===escada?"sala":null,r:"Suas pernas conhecem barra e vento. Lá em cima você estende o braço."}));
+ if((s===sozinho||s===banquete)&&h==="apagao")x.push(O("Esperar o escuro total e ir sem fazer som",{food:2,flag:s===banquete?"tratado":null,r:"Você passa a um metro de Vesta. Ela coça o nariz e não te vê."}));
+ if(s===final&&aliados().length)x.push(O("Gritar pelo seu aliado antes de Vesta subir",{luta:1}));
+ return x}
+function escolher(o){
+ const s=rota()[E.i],antes=E.fase;const ok=!o.s||Math.random()<chance(o);
+ aplicar(ok?o.ok:o.no);
+ if(!E.end&&E.fase===antes){
+  if(E.hp<=0){fim("eu",E.eco);delete E.salvo}
+  if(!antes&&s===banquete&&!E.flag.tratado&&!E.end){if(salvaram()){E.flag.tratado=1;E.hp=Math.max(E.hp,40);E.eco="Um bipe. O paraquedas traz o remédio que você não foi buscar. Seus patrocinadores não queriam ver essa história acabar."}else fim("li","Perto do amanhecer a mão dele esfria. O canhão soa tão perto que os seus dentes doem.")}}
+ if(!E.end&&E.fase===antes){
+  const repete=E.salvo&&(s===final||antes);delete E.salvo;
+  if(!antes&&NOITE.has(s)){E.pat=lim(E.pat-5,100);if(E.food>0)E.food--;else{E.hp=lim(E.hp-10,100);E.eco=(E.eco?E.eco+" ":"")+"A noite passa sem nada no estômago.";if(E.hp<=0)fim("eu","A fome fecha os seus olhos antes de qualquer inimigo.");delete E.salvo}}
+  if(!repete&&!E.end&&E.fase===antes){do E.i++;while(rota()[E.i]&&rota()[E.i].se&&!rota()[E.i].se());
+   if(!antes&&ROTEIRO[E.i]?.vivos)E.vivos=ROTEIRO[E.i].vivos;
+   if(E.i>=rota().length)E.end=[E.fase,""]}}
+ mostrar();window.scrollTo(0,0)}
+
+/* ---------- tela ---------- */
+function el(pai,tag,txt,cl){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cl)e.className=cl;pai.appendChild(e);return e}
+function barra(pai,nome,v,m){const d=el(pai,'div',null,'barra');el(d,'span',nome);el(d,'span',v);el(el(pai,'div',null,'meter'),'i').style.width=v/m*100+'%'}
+function ficha(){const f=$('ficha');f.innerHTML='';if(!E||E.fase)return;const c=el(f,'div',null,'ficha');
+ el(c,'h2',Y()?"Ning Yi":"Cho Jaehee");el(c,'p',Y()?"Distrito 1 · artigos de luxo · 18 anos":"Distrito 5 · energia · 18 anos");
+ const forca=2+Object.values(E.st).reduce((a,b)=>a+b,0)+E.hp/10+E.pat/10;
+ el(c,'p',"Chance nas apostas");el(c,'div',E.end?"—":"1 em "+Math.max(2,Math.round(E.vivos*14/forca)),'odds');el(c,'p',E.vivos+" tributos vivos");
+ barra(c,"Saúde",E.hp,100);barra(c,"Patrocinadores",E.pat,100);barra(c,"Confiança de "+L(),E.con,100);
+ for(const s in ST)barra(c,ST[s],E.st[s],10);
+ el(c,'p',"Habilidade: "+(E.hab?HAB[E.hab]:"ainda não descoberta"));el(c,'p',"Aliados: "+(aliados().map(a=>NOME[a]).join("; ")||"ninguém"));el(c,'p',"Provisões: "+E.food+(E.faca?" · arma":""));
+ const s=Object.keys(E.k).map(x=>KN[x]);el(c,'p',"Sabe: "+(s.join(", ")||"nada de especial"))}
+function mostrar(){
+ try{localStorage.setItem('represa5',JSON.stringify(E))}catch(_){}
+ const d="M0 18L60 16 95 25 150 9 210 20 250 14 305 28 360 11 420 19 470 6 530 22 600 15";$('base').setAttribute('d',d);const g=$('ouro');g.setAttribute('d',d);g.setAttribute('pathLength',100);g.style.strokeDasharray=100;g.style.strokeDashoffset=100-(E?E.con:0);
+ const c=$('cena');c.innerHTML='';$('novo').hidden=!E;ficha();
+ const ops=document.createElement('div');ops.className='opcoes';
+ const bt=(t,fn,tag)=>{const b=el(ops,'button',t);if(tag)el(b,'span',tag,'risco');b.onclick=fn};
+ if(!E){el(c,'p',"Vinte e quatro entram na arena. Vocês dois ainda não se conhecem.");el(c,'h2',"Quem é você?");
+  bt("Ning Yi, Distrito 1",()=>{E=novo("y");mostrar()},"Carreirista e voluntário. Forte, ágil, sabe falar com câmera");
+  bt("Cho Jaehee, Distrito 5",()=>{E=novo("j");mostrar()},"Sorteado. Sabe se virar e entende de usina")}
+ else if(E.end){const[t,why]=E.end;el(c,'p',"Fim",'fase');
+  if(t==="eu"){el(c,'h2',"Seu canhão");el(c,'p',why);if(!E.fase)el(c,'p',Y()?"No céu aparece o seu retrato. Jaehee olha até a imagem apagar.":"No céu aparece o seu rosto. Ning Yi tapa a boca com as duas mãos.")}
+  else{const[titulo,ps]=desfecho(t);el(c,'h2',titulo);ps.forEach(x=>el(c,'p',x))}
+  bt("Jogar de novo",()=>{E=null;mostrar();window.scrollTo(0,0)})}
+ else if(E.eco){el(c,'p',E.eco);bt("Continuar",()=>{E.eco=null;mostrar();window.scrollTo(0,0)})}
+ else{const s=rota()[E.i];el(c,'p',s.f,'fase');el(c,'h2',typeof s.t==="function"?s.t():s.t);s.p().forEach(x=>el(c,'p',x));
+  const h=s.dica&&s.dica();if(h)el(c,'p',h,'lembra');
+  let os=s.o().filter(o=>!o.need||o.need()).concat(E.fase?[]:extras(s));
+  if([agua,bagas,int1,int2,q1,q2,q3,mesa,beijo].includes(s))os=os.map((o,i)=>[(i*7+E.seg.alav.length+E.i*3)%os.length,i,o]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(a=>a[2]);
+  os.forEach(o=>bt(o.t,()=>escolher(o),o.tag||(o.s?ST[o.s]:null)))}
+ c.appendChild(ops)}
+$('novo').onclick=()=>{E=null;mostrar()};
+try{const v=JSON.parse(localStorage.getItem('represa5'));if(v&&v.seg)E=v}catch(_){}
+mostrar();
+</script>
+</body></html>
